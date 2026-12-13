@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try-on test · Fitting Room</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172638;
+      --muted: #526276;
+      --accent: #086652;
+      --line: #dbe5ec;
+      --surface: #fff;
+      font: 15px/1.5 system-ui, sans-serif;
+      color: var(--ink);
+      background: #f4f7fa;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    header { background: var(--surface); border-bottom: 1px solid var(--line); }
+    header div, main { max-width: 1180px; margin: auto; padding-inline: 24px; }
+    header div { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    header a { color: var(--ink); }
+    header nav { display: flex; gap: 16px; }
+    main { padding-block: 36px 48px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(2rem, 4vw, 2.75rem); letter-spacing: -.04em; }
+    h2 { font-size: 1.2rem; letter-spacing: -.015em; }
+    h3 { font-size: .95rem; }
+    p, small { color: var(--muted); }
+    .lead { margin: 6px 0 25px; }
+    .layout { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 13px; padding: 21px; }
+    .auth-panel { max-width: 390px; }
+    .hint { margin-top: 6px; }
+    form { display: grid; gap: 13px; margin-top: 15px; }
+    label { display: grid; gap: 5px; color: var(--ink); font-weight: 600; }
+    label small { font-weight: 400; }
+    input, select, button { font: inherit; }
+    input, select { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #cbd8e2; border-radius: 7px; background: #fff; color: var(--ink); }
+    :focus-visible { outline: 2px solid #087c68; outline-offset: 2px; }
+    button, .button { display: inline-flex; justify-content: center; align-items: center; border: 1px solid var(--accent); color: white; background: var(--accent); border-radius: 7px; padding: 9px 14px; font-weight: 650; cursor: pointer; text-decoration: none; }
+    button:hover:not(:disabled), .button:hover { filter: brightness(.9); }
+    button:disabled { opacity: .55; cursor: default; }
+    .secondary { background: #fff; color: var(--ink); border-color: #cbd8e2; }
+    .row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+    .key { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+    .key input { font-family: ui-monospace, monospace; font-size: .85rem; }
+    .photos { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+    .photo { min-width: 0; display: grid; align-content: start; gap: 7px; }
+    .photo > label { display: contents; }
+    .photo input { padding: 5px; font-size: .8rem; }
+    .photo input::file-selector-button { max-width: 100%; cursor: pointer; font: inherit; }
+    .frame { aspect-ratio: 3/4; width: 100%; position: relative; overflow: hidden; display: grid; place-items: center; border: 1px solid var(--line); background: #f0f5f6; color: var(--muted); text-align: center; border-radius: 8px; padding: 6px; font-size: .83rem; }
+    .frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #f0f5f6; }
+    .notice { padding: 9px 11px; border-radius: 7px; background: #ecf4f8; color: #23455b; overflow-wrap: anywhere; }
+    .error { background: #fff0ef; color: #912c28; }
+    .success { background: #eaf7f1; color: #075943; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .status-panel { margin-top: 15px; display: grid; gap: 7px; }
+    .job-id { font-family: ui-monospace, monospace; overflow-wrap: anywhere; font-size: .82rem; }
+    @media (max-width: 870px) {
+      header div, main { padding-inline: 16px; }
+      .layout { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 460px) {
+      .photos { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .photo:last-child { grid-column: span 2; }
+      .photo:last-child .frame { max-width: 240px; }
+      .panel { padding: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <header><div><strong>Fitting Room</strong><nav aria-label="Administration">
+    <a href="/admin/dashboard">Dashboard</a><a href="/admin/stores">Stores</a><a href="/admin/history">History</a>
+  </nav></div></header>
+  <main>
+    <h1>Try-on test</h1>
+    <p class="lead">Create a test key, upload two photos, and view the generated result here.</p>
+    <p id="connection" role="status">Checking administrator access…</p>
+    <section id="login-panel" class="panel auth-panel" aria-labelledby="login-title" hidden>
+      <h2 id="login-title">Administrator sign-in</h2>
+      <p class="hint">Use your Fitting Room administrator account.</p>
+      <form id="login">
+        <label>Email <input name="email" type="email" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <p id="login-error" class="notice error" role="alert" hidden></p>
+        <button>Sign in</button>
+      </form>
+    </section>
+
+    <div id="workspace" class="layout" hidden>
+      <section class="panel" aria-labelledby="store-title">
+        <h2 id="store-title">Test store and key</h2>
+        <p class="hint">Fill this in to create a store and issue its first key. You can also paste an existing key in the test form.</p>
+        <form id="store">
+          <label>Site name <input name="name" maxlength="140" placeholder="Example Test Store" required></label>
+          <label>Site URL <input name="url" type="url" maxlength="500" placeholder="https://shop.example" required></label>
+          <label>Contact number <input name="contact_number" type="tel" maxlength="60"></label>
+          <label>Allowed IP addresses
+            <input id="allowed-ips" name="ips" placeholder="127.0.0.1, 192.168.1.25" spellcheck="false" required>
+            <small id="source-ip">Enter the IP address of the browser or store sending the API calls.</small>
+          </label>
+          <div class="row">
+            <label>Starts on (UTC) <input name="start_date" id="start-date" type="date" required></label>
+            <label>Valid for (months) <input name="months" type="number" min="1" max="36" value="1" required></label>
+          </div>
+          <button>Create store and key</button>
+          <p id="store-status" class="notice" role="status" hidden></p>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="run-title">
+        <h2 id="run-title">Run a try-on</h2>
+        <p class="hint">The test publishes the uploaded garment and records the try-on in the store’s history.</p>
+        <form id="run">
+          <div class="key">
+            <label>Store API key <input id="api-key" name="key" type="password" autocomplete="off" spellcheck="false" placeholder="vton_…" minlength="12" maxlength="80" required></label>
+            <button id="reveal" type="button" class="secondary" aria-pressed="false">Show</button>
+          </div>
+          <div class="row">
+            <label>Garment category
+              <select name="category"><option value="tops">Tops</option><option value="bottoms">Bottoms</option><option value="one-pieces">One-pieces</option></select>
+            </label>
+            <label>Garment photo
+              <select name="photo_type"><option value="flat-lay">Flat-lay</option><option value="model">Model-worn</option></select>
+            </label>
+          </div>
+          <div class="photos">
+            <div class="photo">
+              <label>Garment image <input id="garment" name="garment" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+              <div class="frame"><span>Garment preview</span><img id="garment-preview" alt="Selected garment" hidden></div>
+            </div>
+            <div class="photo">
+              <label>Person image <input id="person" name="person" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+              <div class="frame"><span>Person preview</span><img id="person-preview" alt="Selected person" hidden></div>
+            </div>
+            <div class="photo">
+              <h3>Result</h3>
+              <div class="frame"><span>Result will appear here</span><img id="result" alt="Generated try-on" hidden></div>
+              <a id="download" class="button secondary" download hidden>Download JPEG</a>
+            </div>
+          </div>
+          <small>JPEG, PNG or WebP. Maximum 8 MB per image.</small>
+          <div class="actions"><button id="generate">Generate try-on</button>
+            <button id="resume" type="button" class="secondary" hidden>Check result again</button></div>
+        </form>
+        <div class="status-panel">
+          <p id="inference" hidden></p>
+          <p id="run-status" class="notice" role="status" hidden></p>
+          <p id="job-id" class="job-id" hidden></p>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    "use strict";
+    const byId = (id) => document.getElementById(id);
+    const loginPanel = byId("login-panel");
+    const storeForm = byId("store");
+    const runForm = byId("run");
+    const keyField = byId("api-key");
+    const jobStorageKey = "fitting-room-try-on-test-job";
+    const uploadLimit = 8 * 1024 * 1024;
+    let draft;
+    let activeJob;
+    let submitting = false;
+    let resultUrl;
+    const previewUrls = new Map();
+
+    class ApiError extends Error {
+      constructor(status, message) { super(message); this.status = status; }
+    }
+
+    async function response(path, options = {}) {
+      const reply = await fetch("/api" + path, { cache: "no-store", credentials: "same-origin", ...options });
+      if (!reply.ok) {
+        const json = await reply.json().catch(() => ({}));
+        const details = json.detail;
+        const reason = Array.isArray(details)
+          ? details.map((item) => item.loc.slice(1).join(" ") + " " + item.msg).join(". ")
+          : details;
+        throw new ApiError(reply.status, reason || "Request failed (" + reply.status + ").");
+      }
+      return reply;
+    }
+
+    async function request(path, options) { return (await response(path, options)).json(); }
+
+    function post(body) {
+      return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+    }
+
+    function withKey(key, options = {}) {
+      return { ...options, headers: { ...options.headers, Authorization: "Bearer " + key } };
+    }
+
+    function notice(id, text, type = "") {
+      const element = byId(id);
+      element.textContent = text;
+      element.className = "notice " + type;
+      element.hidden = !text;
+    }
+
+    function rememberJob(id) {
+      try { sessionStorage.setItem(jobStorageKey, id); } catch { /* The page still works without browser storage. */ }
+    }
+
+    function currentJob() {
+      try { return sessionStorage.getItem(jobStorageKey); } catch { return null; }
+    }
+
+    async function openWorkspace() {
+      try {
+        const context = await request("/console/try-on-test");
+        loginPanel.hidden = true;
+        byId("connection").hidden = true;
+        byId("workspace").hidden = false;
+        byId("start-date").value = new Date().toISOString().slice(0, 10);
+        if (context.source_ip) {
+          byId("allowed-ips").value ||= context.source_ip;
+          byId("source-ip").textContent = "This browser’s source IP is " + context.source_ip + ".";
+        }
+        const inference = byId("inference");
+        inference.textContent = context.inference_mode === "disabled" ? "Image generation is disabled on this server."
+          : context.inference_mode === "preview" ? "This server is using preview inference."
+          : /cpu/i.test(context.inference_version) ? "CPU generation can take several minutes. This tab can resume after a reload." : "";
+        inference.hidden = !inference.textContent;
+        const previous = currentJob();
+        if (/^[0-9a-f]{32}$/.test(previous || "") && !activeJob) {
+          for (const name of ["garment", "person"]) {
+            const preview = byId(name + "-preview");
+            preview.src = "/api/console/history/" + previous + "/images/" + name;
+            preview.hidden = false;
+          }
+          void followJob(previous);
+        }
+      } catch (error) {
+        byId("workspace").hidden = true;
+        if (error.status === 401 || error.status === 403) {
+          loginPanel.hidden = false;
+          byId("connection").hidden = true;
+        } else {
+          byId("connection").textContent = error.message;
+          byId("connection").hidden = false;
+        }
+      }
+    }
+
+    byId("login").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const button = form.querySelector("button");
+      button.disabled = true;
+      notice("login-error", "");
+      try {
+        const user = await request("/auth/login", post(Object.fromEntries(new FormData(form))));
+        form.reset();
+        if (user.role !== "admin") throw new Error("Sign in with an administrator account.");
+        await openWorkspace();
+      } catch (error) {
+        notice("login-error", error.message, "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    storeForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = storeForm.querySelector("button");
+      const fields = new FormData(storeForm);
+      button.disabled = true;
+      notice("store-status", "Creating the store and key…");
+      try {
+        const created = await request("/console/try-on-test/stores", post({
+          store: {
+            name: fields.get("name"),
+            url: fields.get("url"),
+            contact_number: fields.get("contact_number"),
+            allowed_ips: fields.get("ips").split(/[\s,]+/).filter(Boolean),
+          },
+          period: { start_date: fields.get("start_date"), months: Number(fields.get("months")) },
+        }));
+        keyField.value = created.key.secret;
+        notice("store-status", created.store.name + " · " + created.starts_at.slice(0, 10)
+          + " to " + created.ends_at.slice(0, 10) + " UTC. The key is in the test form.", "success");
+      } catch (error) {
+        notice("store-status", error.message, "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    byId("reveal").addEventListener("click", (event) => {
+      const visible = keyField.type === "password";
+      keyField.type = visible ? "text" : "password";
+      event.currentTarget.textContent = visible ? "Hide" : "Show";
+      event.currentTarget.setAttribute("aria-pressed", String(visible));
+    });
+
+    for (const name of ["garment", "person"]) {
+      byId(name).addEventListener("change", (event) => {
+        const image = byId(name + "-preview");
+        const old = previewUrls.get(name);
+        if (old) URL.revokeObjectURL(old);
+        const file = event.currentTarget.files[0];
+        draft = undefined;
+        image.hidden = !file;
+        if (!file) { image.removeAttribute("src"); previewUrls.delete(name); return; }
+        const preview = URL.createObjectURL(file);
+        previewUrls.set(name, preview);
+        image.src = preview;
+      });
+      byId(name + "-preview").addEventListener("error", (event) => { event.currentTarget.hidden = true; });
+    }
+
+    function resetResult() {
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+      byId("result").hidden = true;
+      byId("result").removeAttribute("src");
+      byId("download").hidden = true;
+      byId("download").removeAttribute("href");
+    }
+
+    async function advanceTest(input) {
+      const path = "/v1/products/" + input.productId;
+      let garment;
+      try { garment = await request(path, withKey(input.key)); }
+      catch (error) { if (error.status !== 404) throw error; }
+      if (!garment) {
+        notice("run-status", "Uploading garment…");
+        const body = new FormData();
+        body.set("external_id", input.productId);
+        body.set("name", "Try-on test " + input.productId.slice(-8));
+        body.set("category", input.category);
+        body.set("photo_type", input.photoType);
+        body.set("image", input.garment);
+        garment = await request("/v1/products", withKey(input.key, { method: "POST", body }));
+      }
+      if (garment.status === "pending") {
+        notice("run-status", "Publishing test garment…");
+        await request("/console/reviews/" + garment.version_id, post({ decision: "published" }));
+      }
+      if (garment.status === "rejected") throw new Error("This garment was rejected. Select a new garment to create a new test.");
+      notice("run-status", "Submitting the person photo…");
+      const body = new FormData();
+      body.set("product_id", input.productId);
+      body.set("shopper_id", "try-on-test");
+      body.set("photo", input.person);
+      return request("/v1/try-ons", withKey(input.key, {
+        method: "POST", body, headers: { "Idempotency-Key": input.productId },
+      }));
+    }
+
+    async function followJob(id, key) {
+      activeJob = id;
+      byId("resume").hidden = true;
+      byId("generate").disabled = true;
+      byId("job-id").textContent = "Request " + id;
+      byId("job-id").hidden = false;
+      const path = key ? "/v1/try-ons/" + id : "/console/history/" + id;
+      const options = key ? withKey(key) : {};
+      try {
+        for (;;) {
+          const job = await request(path, options);
+          if (job.status === "succeeded") {
+            const reply = await response(path + (key ? "/result" : "/images/result"), options);
+            resultUrl = URL.createObjectURL(await reply.blob());
+            byId("result").src = resultUrl;
+            byId("result").hidden = false;
+            byId("download").href = resultUrl;
+            byId("download").download = "try-on-" + id + ".jpg";
+            byId("download").hidden = false;
+            notice("run-status", "Try-on complete.", "success");
+            break;
+          }
+          if (job.status === "failed") {
+            notice("run-status", job.error || "Try-on generation failed.", "error");
+            break;
+          }
+          notice("run-status", job.status === "processing" ? "Generating the try-on…" : "Queued for generation.");
+          await new Promise((resolve) => setTimeout(resolve, 4000));
+        }
+        activeJob = undefined;
+      } catch (error) {
+        notice("run-status", error.message, "error");
+        byId("resume").hidden = false;
+      } finally {
+        byId("generate").disabled = Boolean(activeJob);
+      }
+    }
+
+    byId("resume").addEventListener("click", () => { if (activeJob) void followJob(activeJob); });
+
+    runForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (submitting || activeJob) return;
+      const fields = new FormData(runForm);
+      const garment = fields.get("garment");
+      const person = fields.get("person");
+      const key = fields.get("key").trim();
+      const category = fields.get("category");
+      const photoType = fields.get("photo_type");
+      if (garment.size > uploadLimit || person.size > uploadLimit) {
+        notice("run-status", "Each photo must be 8 MB or smaller.", "error");
+        return;
+      }
+      if (!draft || draft.key !== key || draft.category !== category || draft.photoType !== photoType) {
+        const random = Array.from(crypto.getRandomValues(new Uint32Array(3)), (number) => number.toString(16).padStart(8, "0")).join("");
+        draft = { garment, person, key, category, photoType, productId: "test-" + random };
+      }
+      submitting = true;
+      byId("generate").disabled = true;
+      byId("job-id").hidden = true;
+      resetResult();
+      notice("run-status", "Validating the test key…");
+      try {
+        const job = await advanceTest(draft);
+        draft = undefined;
+        rememberJob(job.id);
+        await followJob(job.id, key);
+      } catch (error) {
+        notice("run-status", error.message, "error");
+      } finally {
+        submitting = false;
+        byId("generate").disabled = Boolean(activeJob);
+      }
+    });
+
+    void openWorkspace();
+  </script>
+</body>
+</html>
